@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.level.block.Blocks;
@@ -42,17 +43,32 @@ public class EndRodHandler {
                     LOGGER.info("铁桶Shift+右键 - 直接获得牛奶桶");
 
                     if (player instanceof ServerPlayer serverPlayer) {
-                        if (!serverPlayer.isCreative()) {
-                            heldItem.shrink(1);
-                        }
-
-                        ItemStack milkBucket = new ItemStack(Items.MILK_BUCKET, 1);
-
-                        if (player.getItemInHand(hand).isEmpty()) {
-                            player.setItemInHand(hand, milkBucket);
-                        } else {
+                        // 模拟右键奶牛机制
+                        int count = heldItem.getCount();
+                        
+                        if (count > 1) {
+                            // 如果是一组铁桶（多个）
+                            if (!serverPlayer.isCreative()) {
+                                heldItem.shrink(1);
+                            }
+                            
+                            ItemStack milkBucket = new ItemStack(Items.MILK_BUCKET, 1);
+                            
                             if (!player.getInventory().add(milkBucket)) {
                                 player.drop(milkBucket, false);
+                                LOGGER.info("牛奶桶已掉落（背包满）");
+                            }
+                        } else {
+                            // 如果只有一个铁桶 - 直接替换手中的物品
+                            if (!serverPlayer.isCreative()) {
+                                // ===== 修复：设置冷却防止自动喝 =====
+                                serverPlayer.getCooldowns().addCooldown(Items.MILK_BUCKET, 2);
+                                player.setItemInHand(hand, new ItemStack(Items.MILK_BUCKET, 1));
+                            } else {
+                                // 创造模式，不消耗，但给一个牛奶桶
+                                if (!player.getInventory().add(new ItemStack(Items.MILK_BUCKET, 1))) {
+                                    player.drop(new ItemStack(Items.MILK_BUCKET, 1), false);
+                                }
                             }
                         }
 
@@ -61,7 +77,7 @@ public class EndRodHandler {
                                 player.getX(),
                                 player.getY(),
                                 player.getZ(),
-                                SoundEvents.BUCKET_FILL,
+                                SoundEvents.COW_MILK,
                                 SoundSource.PLAYERS,
                                 1.0f,
                                 1.0f
@@ -209,20 +225,42 @@ public class EndRodHandler {
                         LOGGER.info("铁桶右键玩家触发 - 目标: {}, 手持物品数量: {}", 
                             targetPlayer.getName().getString(), heldItem.getCount());
 
-                        if (!serverPlayer.isCreative()) {
-                            heldItem.shrink(1);
-                        }
-
-                        ItemStack milkBucket = new ItemStack(Items.MILK_BUCKET, 1);
-
-                        if (player.getItemInHand(hand).isEmpty()) {
-                            player.setItemInHand(hand, milkBucket);
-                        } else {
+                        // ===== 模拟右键奶牛的机制 =====
+                        int count = heldItem.getCount();
+                        
+                        if (count > 1) {
+                            // 如果是一组铁桶（多个）
+                            // 减少一个铁桶
+                            if (!serverPlayer.isCreative()) {
+                                heldItem.shrink(1);
+                            }
+                            
+                            // 创建新的牛奶桶
+                            ItemStack milkBucket = new ItemStack(Items.MILK_BUCKET, 1);
+                            
+                            // 尝试添加到背包（因为手上还有铁桶）
                             if (!player.getInventory().add(milkBucket)) {
                                 player.drop(milkBucket, false);
+                                LOGGER.info("牛奶桶已掉落（背包满）");
+                            }
+                        } else {
+                            // 如果只有一个铁桶 - 模拟右键奶牛
+                            if (!serverPlayer.isCreative()) {
+                                // ===== 修复：设置冷却防止自动喝 =====
+                                // 先设置牛奶桶的冷却，阻止原版使用
+                                serverPlayer.getCooldowns().addCooldown(Items.MILK_BUCKET, 2);
+                                
+                                // 直接替换手中的物品（铁桶 -> 牛奶桶）
+                                player.setItemInHand(hand, new ItemStack(Items.MILK_BUCKET, 1));
+                            } else {
+                                // 创造模式，不消耗，但给一个牛奶桶
+                                if (!player.getInventory().add(new ItemStack(Items.MILK_BUCKET, 1))) {
+                                    player.drop(new ItemStack(Items.MILK_BUCKET, 1), false);
+                                }
                             }
                         }
 
+                        // 播放音效
                         world.playSound(
                                 null,
                                 player.getX(),
@@ -266,7 +304,7 @@ public class EndRodHandler {
         LOGGER.info("铁桶事件处理器注册完成");
     }
 
-    // ===== 修改为生命恢复V的版本 =====
+    // ===== 修复死亡提示的版本（使用自定义伤害源）=====
     private static void executeEndRodEffect(ServerPlayer player, net.minecraft.world.InteractionHand hand, ItemStack heldItem) {
         int instantKillLevel = EnchantmentHelper.getItemEnchantmentLevel(EnchantmentRegistry.INSTANT_KILL, heldItem);
 
@@ -275,18 +313,15 @@ public class EndRodHandler {
             
             player.displayClientMessage(Component.literal("呜嗯♡~进去了~"), true);
             
-            // 造成伤害
-            player.hurt(player.damageSources().magic(), Float.MAX_VALUE);
+            // 创建自定义伤害源并造成伤害
+            DamageSource damageSource = new DamageSource(player.damageSources().magic().typeHolder()) {
+                @Override
+                public Component getLocalizedDeathMessage(net.minecraft.world.entity.LivingEntity entity) {
+                    return Component.literal(entity.getName().getString() + "被附魔的末地烛戳死了~");
+                }
+            };
             
-            // 检查是否死亡并发送自定义消息
-            if (player.isDeadOrDying()) {
-                player.getServer().execute(() -> {
-                    player.getServer().getPlayerList().broadcastSystemMessage(
-                        Component.literal("§c" + player.getName().getString() + "被附魔的末地烛戳死了~"),
-                        false
-                    );
-                });
-            }
+            player.hurt(damageSource, Float.MAX_VALUE);
             return;
         }
 
@@ -295,30 +330,25 @@ public class EndRodHandler {
             
             player.displayClientMessage(Component.literal("呜嗯♡~进去了~"), true);
             
-            // 造成伤害
-            player.hurt(player.damageSources().magic(), Float.MAX_VALUE);
+            // 创建自定义伤害源并造成伤害
+            DamageSource damageSource = new DamageSource(player.damageSources().magic().typeHolder()) {
+                @Override
+                public Component getLocalizedDeathMessage(net.minecraft.world.entity.LivingEntity entity) {
+                    return Component.literal(entity.getName().getString() + "被末地烛戳死了~");
+                }
+            };
             
-            // 检查是否死亡并发送自定义消息
-            if (player.isDeadOrDying()) {
-                player.getServer().execute(() -> {
-                    player.getServer().getPlayerList().broadcastSystemMessage(
-                        Component.literal("§c" + player.getName().getString() + "被末地烛戳死了~"),
-                        false
-                    );
-                });
-            }
+            player.hurt(damageSource, Float.MAX_VALUE);
             return;
         }
 
-        // 普通使用（不致死）- 改为生命恢复V
         player.hurt(player.damageSources().magic(), 2.0f);
         player.displayClientMessage(Component.literal("呜嗯♡~进去了~"), true);
         player.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 200, 0));
-        player.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 200, 4)); // 4 = 生命恢复V
+        player.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 200, 4));
 
         LOGGER.info("末地烛使用 - 数量不变: {}", heldItem.getCount());
 
-        // 同步客户端
         player.getInventory().setChanged();
         player.inventoryMenu.broadcastChanges();
 
@@ -340,6 +370,6 @@ public class EndRodHandler {
         player.hurt(player.damageSources().magic(), 2.0f);
         player.displayClientMessage(Component.literal("呜嗯♡~进去了~"), true);
         player.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 200, 0));
-        player.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 200, 4)); // 4 = 生命恢复V
+        player.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 200, 4));
     }
 }
