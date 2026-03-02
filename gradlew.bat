@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 @rem
 @rem Copyright 2015 the original author or authors.
 @rem
@@ -187,3 +186,4 @@ if "%OS%"=="Windows_NT" endlocal
 
 :omega
 >>>>>>> 92730e58fb67986325b1b43031d4aa7dd72a0995
+
