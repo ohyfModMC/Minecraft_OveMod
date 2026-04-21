@@ -12,6 +12,7 @@ Ove Mod 是一个适用于 Minecraft Fabric 1.20.1 的模组，
 - **棒子？附魔** - 给指定物品附魔可以让你一击杀死玩家（仅对玩家有效）
 - **原版铁桶** - 原版铁桶已被修改。你可以尝试按住 Shift 然后右键，或者右键点击其他玩家
 - **末地烛** - 此模组修改了原版末地烛。尝试右键点击、按住 Shift 然后右键放置，和右键点击已放置的末地烛
+- **指令更新** - 增加/ove指令
 
 ## 🔧 要求
 - *Minecraft 版本*：1.20.1
@@ -58,6 +59,7 @@ an enchantment.
 - **Stick? Enchantment** - Enchanting the specified item allows you to kill players with one hit (only affects players)
 - **Original Iron Bucket** - The original iron bucket has been modified. You can try Shift + Right Click, or right-click on other players.
 - **End Rod** - This mod modifies the original end rod. Try right-clicking, shift + right-click to place, and right-click on the placed end rod.
+- **Command Update** - Add /ove command
 
 ## 🔧 Requirements
 - *Minecraft Version*：1.20.1
