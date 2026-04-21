@@ -1,29 +1,38 @@
 package com.ove;
 
 import net.fabricmc.api.ModInitializer;
-
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class Ove implements ModInitializer {
-	public static final String MOD_ID = "ove";
+    public static final String MOD_ID = "ove";
+    public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
-	// This logger is used to write text to the console and the log file.
-	// It is considered best practice to use your mod id as the logger's name.
-	// That way, it's clear which mod wrote info, warnings, and errors.
-	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+    @Override
+    public void onInitialize() {
+        LOGGER.info("Initializing Ove mod...");
 
-	@Override
-	public void onInitialize() {
-		// 注册避雷针右键事件处理器
-		EndRodHandler.register();
-		
-		// 注册毙命附魔
-		EnchantmentRegistry.register();
-		
-		// 注册毙命附魔事件处理器
-		InstantKillHandler.register();
-		
-		LOGGER.info("Ove mod initialized successfully!");
-	}
+        try {
+            EndRodHandler.register();
+            LOGGER.info("EndRodHandler registered");
+
+            EnchantmentRegistry.register();
+            LOGGER.info("EnchantmentRegistry registered");
+
+            InstantKillHandler.register();
+            LOGGER.info("InstantKillHandler registered");
+
+            // 注册命令
+            CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
+                com.ove.command.BucketSoundCommand.register(dispatcher);
+                LOGGER.info("Commands registered");
+            });
+
+            LOGGER.info("Ove mod initialized successfully!");
+        } catch (Exception e) {
+            LOGGER.error("Failed to initialize Ove mod", e);
+            throw e;
+        }
+    }
 }

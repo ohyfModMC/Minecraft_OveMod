@@ -20,6 +20,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import com.ove.command.BucketSoundCommand;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -77,7 +78,7 @@ public class EndRodHandler {
                                 player.getX(),
                                 player.getY(),
                                 player.getZ(),
-                                SoundEvents.COW_MILK,
+                                BucketSoundCommand.shouldUseCowMilkSound() ? SoundEvents.COW_MILK : SoundEvents.BUCKET_FILL,
                                 SoundSource.PLAYERS,
                                 1.0f,
                                 1.0f
@@ -266,7 +267,7 @@ public class EndRodHandler {
                                 player.getX(),
                                 player.getY(),
                                 player.getZ(),
-                                SoundEvents.BUCKET_FILL,
+                                BucketSoundCommand.shouldUseCowMilkSound() ? SoundEvents.COW_MILK : SoundEvents.BUCKET_FILL,
                                 SoundSource.PLAYERS,
                                 1.0f,
                                 1.0f
@@ -277,7 +278,7 @@ public class EndRodHandler {
                                 targetPlayer.getX(),
                                 targetPlayer.getY(),
                                 targetPlayer.getZ(),
-                                SoundEvents.BUCKET_FILL,
+                                BucketSoundCommand.shouldUseCowMilkSound() ? SoundEvents.COW_MILK : SoundEvents.BUCKET_FILL,
                                 SoundSource.PLAYERS,
                                 1.0f,
                                 1.0f
