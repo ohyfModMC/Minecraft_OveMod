@@ -1,0 +1,28 @@
+{
+  "description": {
+    "translate": "enchantment.ove.instant_kill"
+  },
+  "supported_items": [
+    "minecraft:stick",
+    "minecraft:end_rod",
+    "minecraft:blaze_rod"
+  ],
+  "primary_items": [
+    "minecraft:stick",
+    "minecraft:end_rod",
+    "minecraft:blaze_rod"
+  ],
+  "weight": 2,
+  "max_level": 1,
+  "min_cost": {
+    "base": 30,
+    "per_level_above_first": 0
+  },
+  "max_cost": {
+    "base": 50,
+    "per_level_above_first": 0
+  },
+  "anvil_cost": 4,
+  "slots": ["mainhand"],
+  "effects": {}
+}

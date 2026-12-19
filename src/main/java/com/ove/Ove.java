@@ -12,18 +12,13 @@ public class Ove implements ModInitializer {
     @Override
     public void onInitialize() {
         LOGGER.info("Initializing Ove mod...");
-
         try {
             EndRodHandler.register();
             LOGGER.info("EndRodHandler registered");
 
-            EnchantmentRegistry.register();
-            LOGGER.info("EnchantmentRegistry registered");
-
             InstantKillHandler.register();
             LOGGER.info("InstantKillHandler registered");
 
-            // 注册命令
             CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
                 com.ove.command.BucketSoundCommand.register(dispatcher);
                 LOGGER.info("Commands registered");

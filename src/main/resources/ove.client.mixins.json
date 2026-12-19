@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "package": "com.ove.mixin.client",
+  "compatibilityLevel": "JAVA_21",
+  "client": [],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

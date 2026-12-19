@@ -1,32 +1,52 @@
 package com.ove;
 
+import com.ove.command.BucketSoundCommand;
+import com.ove.enchantment.ModEnchantments;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.fabricmc.fabric.api.event.player.UseEntityCallback;
+import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.BlockState;
-import net.fabricmc.fabric.api.event.player.UseBlockCallback;
-import net.fabricmc.fabric.api.event.player.UseItemCallback;
-import net.fabricmc.fabric.api.event.player.UseEntityCallback;
-import net.minecraft.world.InteractionResult;
-import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
-import com.ove.command.BucketSoundCommand;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
+
+
 
 public class EndRodHandler {
     private static final Logger LOGGER = LoggerFactory.getLogger("Ove-EndRod");
     private static final int COOLDOWN_TICKS = 10;
+
+    private static int getInstantKillLevel(ServerPlayer player, ItemStack stack) {
+        var holder = player.level().registryAccess()
+                .lookupOrThrow(Registries.ENCHANTMENT)
+                .getOrThrow(ModEnchantments.INSTANT_KILL);
+        return EnchantmentHelper.getItemEnchantmentLevel(holder, stack);
+    }
+
+    private static DamageSource instantKillDamage(ServerPlayer player) {
+        var holder = player.level().registryAccess()
+                .lookupOrThrow(Registries.DAMAGE_TYPE)
+                .getOrThrow(ModEnchantments.INSTANT_KILL_DAMAGE);
+        return new DamageSource(holder, player);
+    }
 
     public static void register() {
         LOGGER.info("注册末地烛事件处理器...");
@@ -34,39 +54,39 @@ public class EndRodHandler {
         UseItemCallback.EVENT.register((player, world, hand) -> {
             try {
                 if (world.isClientSide()) {
-                    return InteractionResultHolder.pass(player.getItemInHand(hand));
+                    return InteractionResult.PASS;
                 }
 
                 ItemStack heldItem = player.getItemInHand(hand);
 
-                // 铁桶Shift+右键处理
                 if (heldItem.getItem() == Items.BUCKET && player.isShiftKeyDown()) {
+                    ItemStack leggings = player.getItemBySlot(EquipmentSlot.LEGS);
+                    boolean hasLeggings = !leggings.isEmpty();
+                    if (hasLeggings) {
+                        player.displayClientMessage(Component.literal("§d怎么穿着裤子呢"), true);
+                        return InteractionResult.PASS;
+                    }
                     LOGGER.info("铁桶Shift+右键 - 直接获得牛奶桶");
 
                     if (player instanceof ServerPlayer serverPlayer) {
-                        // 模拟右键奶牛机制
                         int count = heldItem.getCount();
-                        
+
                         if (count > 1) {
-                            // 如果是一组铁桶（多个）
                             if (!serverPlayer.isCreative()) {
                                 heldItem.shrink(1);
                             }
-                            
+
                             ItemStack milkBucket = new ItemStack(Items.MILK_BUCKET, 1);
-                            
+
                             if (!player.getInventory().add(milkBucket)) {
                                 player.drop(milkBucket, false);
                                 LOGGER.info("牛奶桶已掉落（背包满）");
                             }
                         } else {
-                            // 如果只有一个铁桶 - 直接替换手中的物品
                             if (!serverPlayer.isCreative()) {
-                                // ===== 修复：设置冷却防止自动喝 =====
-                                serverPlayer.getCooldowns().addCooldown(Items.MILK_BUCKET, 2);
+                                serverPlayer.getCooldowns().addCooldown(new ItemStack(Items.MILK_BUCKET), 2);
                                 player.setItemInHand(hand, new ItemStack(Items.MILK_BUCKET, 1));
                             } else {
-                                // 创造模式，不消耗，但给一个牛奶桶
                                 if (!player.getInventory().add(new ItemStack(Items.MILK_BUCKET, 1))) {
                                     player.drop(new ItemStack(Items.MILK_BUCKET, 1), false);
                                 }
@@ -87,21 +107,26 @@ public class EndRodHandler {
                         serverPlayer.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 600, 0));
 
                         LOGGER.info("铁桶转换完成");
-                        return InteractionResultHolder.success(heldItem);
+                        return InteractionResult.SUCCESS;
                     }
                 }
 
-                // 末地烛处理
                 if (heldItem.getItem() != Items.END_ROD) {
-                    return InteractionResultHolder.pass(heldItem);
+                    return InteractionResult.PASS;
                 }
 
                 if (player instanceof ServerPlayer serverPlayer) {
-                    if (serverPlayer.getCooldowns().isOnCooldown(Items.END_ROD)) {
-                        return InteractionResultHolder.pass(heldItem);
+                    if (serverPlayer.getCooldowns().isOnCooldown(new ItemStack(Items.END_ROD))) {
+                        return InteractionResult.PASS;
                     }
 
                     if (!player.isShiftKeyDown()) {
+                        ItemStack leggings = player.getItemBySlot(EquipmentSlot.LEGS);
+                        boolean hasLeggings = !leggings.isEmpty();
+                        if (hasLeggings) {
+                            player.displayClientMessage(Component.literal("§d怎么穿着裤子呢"), true);
+                            return InteractionResult.PASS;
+                        }
                         LOGGER.info("右键使用末地烛 - 触发事件, 当前数量: {}", heldItem.getCount());
 
                         world.playSound(
@@ -116,17 +141,17 @@ public class EndRodHandler {
                         );
 
                         executeEndRodEffect(serverPlayer, hand, heldItem);
-                        serverPlayer.getCooldowns().addCooldown(Items.END_ROD, COOLDOWN_TICKS);
+                        serverPlayer.getCooldowns().addCooldown(new ItemStack(Items.END_ROD), COOLDOWN_TICKS);
 
-                        return InteractionResultHolder.success(heldItem);
+                        return InteractionResult.SUCCESS;
                     }
                 }
 
-                return InteractionResultHolder.pass(heldItem);
+                return InteractionResult.PASS;
 
             } catch (Exception e) {
                 LOGGER.error("UseItemCallback处理出错", e);
-                return InteractionResultHolder.pass(player.getItemInHand(hand));
+                return InteractionResult.PASS;
             }
         });
 
@@ -142,7 +167,13 @@ public class EndRodHandler {
 
                 if (heldItem.getItem() == Items.END_ROD && !player.isShiftKeyDown()) {
                     if (player instanceof ServerPlayer serverPlayer) {
-                        if (!serverPlayer.getCooldowns().isOnCooldown(Items.END_ROD)) {
+                        if (!serverPlayer.getCooldowns().isOnCooldown(new ItemStack(Items.END_ROD))) {
+                            ItemStack leggings = player.getItemBySlot(EquipmentSlot.LEGS);
+                            boolean hasLeggings = !leggings.isEmpty();
+                            if (hasLeggings) {
+                                player.displayClientMessage(Component.literal("§d怎么穿着裤子呢"), true);
+                                return InteractionResult.PASS;
+                            }
                             LOGGER.info("手持末地烛点击方块 - 触发事件, 当前数量: {}", heldItem.getCount());
 
                             world.playSound(
@@ -157,7 +188,7 @@ public class EndRodHandler {
                             );
 
                             executeEndRodEffect(serverPlayer, hand, heldItem);
-                            serverPlayer.getCooldowns().addCooldown(Items.END_ROD, COOLDOWN_TICKS);
+                            serverPlayer.getCooldowns().addCooldown(new ItemStack(Items.END_ROD), COOLDOWN_TICKS);
                             return InteractionResult.SUCCESS;
                         }
                     }
@@ -165,7 +196,13 @@ public class EndRodHandler {
 
                 if (state.is(Blocks.END_ROD)) {
                     if (player instanceof ServerPlayer serverPlayer && !player.isShiftKeyDown()) {
-                        if (!serverPlayer.getCooldowns().isOnCooldown(Items.END_ROD)) {
+                        if (!serverPlayer.getCooldowns().isOnCooldown(new ItemStack(Items.END_ROD))) {
+                            ItemStack leggings = player.getItemBySlot(EquipmentSlot.LEGS);
+                            boolean hasLeggings = !leggings.isEmpty();
+                            if (hasLeggings) {
+                                player.displayClientMessage(Component.literal("§d怎么穿着裤子呢"), true);
+                                return InteractionResult.PASS;
+                            }
                             LOGGER.info("右键点击已放置末地烛 - 触发事件");
                             world.playSound(
                                     null,
@@ -178,7 +215,7 @@ public class EndRodHandler {
                                     1.0f
                             );
                             executeEndRodEffectWithoutConsume(serverPlayer);
-                            serverPlayer.getCooldowns().addCooldown(Items.END_ROD, COOLDOWN_TICKS);
+                            serverPlayer.getCooldowns().addCooldown(new ItemStack(Items.END_ROD), COOLDOWN_TICKS);
                             return InteractionResult.SUCCESS;
                         }
                     }
@@ -205,63 +242,55 @@ public class EndRodHandler {
                 if (world.isClientSide()) {
                     return InteractionResult.PASS;
                 }
+                ItemStack leggings = player.getItemBySlot(EquipmentSlot.LEGS);
+                boolean hasLeggings = !leggings.isEmpty();
+                if (hasLeggings) {
+                    player.displayClientMessage(Component.literal("§d对方怎么穿着裤子呢"), true);
+                    return InteractionResult.PASS;
+                }
 
                 ItemStack heldItem = player.getItemInHand(hand);
 
                 if (heldItem.getItem() == Items.BUCKET && entity instanceof Player targetPlayer) {
-                    // 检查是否是主手操作
-                    if (hand != net.minecraft.world.InteractionHand.MAIN_HAND) {
+                    if (hand != InteractionHand.MAIN_HAND) {
                         return InteractionResult.PASS;
                     }
-                    
+
                     if (player instanceof ServerPlayer serverPlayer) {
-                        // 使用冷却系统防止重复触发
-                        if (serverPlayer.getCooldowns().isOnCooldown(Items.BUCKET)) {
+                        if (serverPlayer.getCooldowns().isOnCooldown(new ItemStack(Items.BUCKET))) {
                             LOGGER.info("铁桶右键玩家 - 冷却中，跳过");
                             return InteractionResult.PASS;
                         }
-                        
-                        serverPlayer.getCooldowns().addCooldown(Items.BUCKET, 5);
-                        
-                        LOGGER.info("铁桶右键玩家触发 - 目标: {}, 手持物品数量: {}", 
-                            targetPlayer.getName().getString(), heldItem.getCount());
 
-                        // ===== 模拟右键奶牛的机制 =====
+                        serverPlayer.getCooldowns().addCooldown(new ItemStack(Items.BUCKET), 5);
+
+                        LOGGER.info("铁桶右键玩家触发 - 目标: {}, 手持物品数量: {}",
+                                targetPlayer.getName().getString(), heldItem.getCount());
+
                         int count = heldItem.getCount();
-                        
+
                         if (count > 1) {
-                            // 如果是一组铁桶（多个）
-                            // 减少一个铁桶
                             if (!serverPlayer.isCreative()) {
                                 heldItem.shrink(1);
                             }
-                            
-                            // 创建新的牛奶桶
+
                             ItemStack milkBucket = new ItemStack(Items.MILK_BUCKET, 1);
-                            
-                            // 尝试添加到背包（因为手上还有铁桶）
+
                             if (!player.getInventory().add(milkBucket)) {
                                 player.drop(milkBucket, false);
                                 LOGGER.info("牛奶桶已掉落（背包满）");
                             }
                         } else {
-                            // 如果只有一个铁桶 - 模拟右键奶牛
                             if (!serverPlayer.isCreative()) {
-                                // ===== 修复：设置冷却防止自动喝 =====
-                                // 先设置牛奶桶的冷却，阻止原版使用
-                                serverPlayer.getCooldowns().addCooldown(Items.MILK_BUCKET, 2);
-                                
-                                // 直接替换手中的物品（铁桶 -> 牛奶桶）
+                                serverPlayer.getCooldowns().addCooldown(new ItemStack(Items.MILK_BUCKET), 2);
                                 player.setItemInHand(hand, new ItemStack(Items.MILK_BUCKET, 1));
                             } else {
-                                // 创造模式，不消耗，但给一个牛奶桶
                                 if (!player.getInventory().add(new ItemStack(Items.MILK_BUCKET, 1))) {
                                     player.drop(new ItemStack(Items.MILK_BUCKET, 1), false);
                                 }
                             }
                         }
 
-                        // 播放音效
                         world.playSound(
                                 null,
                                 player.getX(),
@@ -305,46 +334,25 @@ public class EndRodHandler {
         LOGGER.info("铁桶事件处理器注册完成");
     }
 
-    // ===== 修复死亡提示的版本（使用自定义伤害源）=====
-    private static void executeEndRodEffect(ServerPlayer player, net.minecraft.world.InteractionHand hand, ItemStack heldItem) {
-        int instantKillLevel = EnchantmentHelper.getItemEnchantmentLevel(EnchantmentRegistry.INSTANT_KILL, heldItem);
+    private static void executeEndRodEffect(ServerPlayer player, InteractionHand hand, ItemStack heldItem) {
+        int instantKillLevel = getInstantKillLevel(player, heldItem);
 
         if (instantKillLevel > 0) {
             LOGGER.info("毙命附魔末地烛触发 - 玩家: {}", player.getName().getString());
-            
-            player.displayClientMessage(Component.literal("呜嗯♡~进去了~"), true);
-            
-            // 创建自定义伤害源并造成伤害
-            DamageSource damageSource = new DamageSource(player.damageSources().magic().typeHolder()) {
-                @Override
-                public Component getLocalizedDeathMessage(net.minecraft.world.entity.LivingEntity entity) {
-                    return Component.literal(entity.getName().getString() + "被附魔的末地烛戳死了~");
-                }
-            };
-            
-            player.hurt(damageSource, Float.MAX_VALUE);
+            player.displayClientMessage(Component.literal("§d呜嗯♡~进去了~"), true);
+            player.hurt(instantKillDamage(player), Float.MAX_VALUE);
             return;
         }
 
         if (player.getHealth() <= 1.0f) {
             LOGGER.info("残血使用末地烛死亡 - 玩家: {}", player.getName().getString());
-            
-            player.displayClientMessage(Component.literal("呜嗯♡~进去了~"), true);
-            
-            // 创建自定义伤害源并造成伤害
-            DamageSource damageSource = new DamageSource(player.damageSources().magic().typeHolder()) {
-                @Override
-                public Component getLocalizedDeathMessage(net.minecraft.world.entity.LivingEntity entity) {
-                    return Component.literal(entity.getName().getString() + "被末地烛戳死了~");
-                }
-            };
-            
-            player.hurt(damageSource, Float.MAX_VALUE);
+            player.displayClientMessage(Component.literal("§d呜嗯♡~进去了~"), true);
+            player.hurt(instantKillDamage(player), Float.MAX_VALUE);
             return;
         }
 
         player.hurt(player.damageSources().magic(), 2.0f);
-        player.displayClientMessage(Component.literal("呜嗯♡~进去了~"), true);
+        player.displayClientMessage(Component.literal("§d呜嗯♡~进去了~"), true);
         player.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 200, 0));
         player.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 200, 4));
 
@@ -353,8 +361,8 @@ public class EndRodHandler {
         player.getInventory().setChanged();
         player.inventoryMenu.broadcastChanges();
 
-        int slotId = (hand == net.minecraft.world.InteractionHand.MAIN_HAND) ?
-                player.getInventory().selected : 40;
+        int slotId = (hand == InteractionHand.MAIN_HAND) ?
+                player.getInventory().getSelectedSlot() : 40;
         player.connection.send(new ClientboundContainerSetSlotPacket(
                 player.inventoryMenu.containerId,
                 player.inventoryMenu.incrementStateId(),
@@ -369,7 +377,7 @@ public class EndRodHandler {
 
     private static void executeEndRodEffectWithoutConsume(ServerPlayer player) {
         player.hurt(player.damageSources().magic(), 2.0f);
-        player.displayClientMessage(Component.literal("呜嗯♡~进去了~"), true);
+        player.displayClientMessage(Component.literal("§d呜嗯♡~进去了~"), true);
         player.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 200, 0));
         player.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 200, 4));
     }

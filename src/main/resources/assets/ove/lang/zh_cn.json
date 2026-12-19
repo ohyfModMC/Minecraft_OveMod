@@ -1,3 +1,4 @@
 {
-    "enchantment.ove.instant_kill": "§7棒子?"
+    "enchantment.ove.instant_kill": "§7棒子?",
+    "death.attack.instant_kill": "%1$s 被 %2$s 戳死了~"
 }
